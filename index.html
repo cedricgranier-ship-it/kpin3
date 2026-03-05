@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tableau quotidien – Activité & Capacités</title>
+    <style>
+      :root{--blue:#072b57;--ink:#0f172a;--line:#d6d9e0;--muted:#475569;--note:#fff4cf;--ok:#e7f6ed;--risk:#fff4e5;--bad:#fdecea}
+      *{box-sizing:border-box}
+      body{font-family:Segoe UI, Roboto, Arial, sans-serif; margin:0; background:#fff; color:var(--ink)}
+      .wrap{padding:14px; max-width:1180px; margin:auto}
+      h2{margin:0 0 6px 0; color:var(--blue); font-size:18px}
+      .caption{font-size:12px; color:var(--muted); margin:0 0 10px}
+      .toolbar{display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 12px}
+      .btn{appearance:none; border:1px solid #cbd5e1; background:#fff; border-radius:6px; padding:8px 10px; font-size:13px; cursor:pointer}
+      .btn.primary{background:#0b5dd7; border-color:#0b5dd7; color:#fff}
+      .btn.warn{background:#fff3; color:#c2410c; border-color:#f59e0b}
+      .btn:disabled{opacity:.5; cursor:not-allowed}
+      table{width:100%; border-collapse:collapse}
+      th,td{border:1px solid var(--line); padding:8px; text-align:center}
+      thead th{background:var(--blue); color:#fff; font-weight:600; position:sticky; top:0; z-index:1}
+      .row-title{text-align:left; font-weight:600; background:#eef3fb}
+      .note{background:var(--note)}
+      .input{width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:4px; text-align:center}
+      .readonly{background:#f8f9fb; font-weight:600}
+      .k-ok{background:var(--ok)} .k-risk{background:var(--risk)} .k-bad{background:var(--bad)}
+      tfoot td{background:#f1f5f9; font-weight:600}
+      .small{font-size:11px; color:var(--muted)}
+    </style>
+  </head>
+
+  <body>
+    <div class="wrap">
+      <h2>Tableau quotidien – Activité & Capacités</h2>
+
+      <p class="caption">
+        Saisie rapide avec calculs automatiques, sauvegarde locale et export CSV.<br>
+        Objectifs couleur : <b>≥100 % vert</b> — <b>80–99 % orange</b> — <b>&lt;80 % rouge</b>.
+      </p>
+
+      <div class="toolbar">
+        <button class="btn primary" id="addDay">+ Ajouter la ligne du jour</button>
+        <button class="btn" id="addFree">+ Ajouter une ligne libre</button>
+        <button class="btn" id="exportCsv">Exporter CSV</button>
+        <button class="btn warn" id="reset">Réinitialiser</button>
+        <span class="small" id="status"></span>
+      </div>
+
+      <table id="kpi">
+        <thead>
+          <tr>
+            <th style="min-width:130px">Jours</th>
+            <th>Colis/Cde</th>
+            <th>Capa Colis/cde</th>
+            <th>Ratio</th>
+            <th>MHE Dispo</th>
+            <th>MHE besoin</th>
+            <th>%</th>
+          </tr>
+        </thead>
+
+        <tbody id="body">
+
+          <tr data-type="calc">
+            <td class="row-title"><input class="input" value="CAPA TRIL"></td>
+            <td><input class="input" type="number" step="1" value="1000"></td>
+            <td><input class="input" type="number" step="1" value="3000"></td>
+            <td class="readonly" data-f="ratio"></td>
+            <td><input class="input" type="number" step="0.1" value="5"></td>
+            <td><input class="input" type="number" step="0.1" value="5"></td>
+            <td class="readonly" data-f="pct"></td>
+          </tr>
+
+          <tr data-type="calc">
+            <td class="row-title"><input class="input" value="CAPA RTE"></td>
+            <td><input class="input" type="number" step="1" value="18"></td>
+            <td><input class="input" type="number" step="1" value="8"></td>
+            <td class="readonly" data-f="ratio"></td>
+            <td><input class="input" type="number" step="0.1" value="8"></td>
+            <td><input class="input" type="number" step="0.1" value="8"></td>
+            <td class="readonly" data-f="pct"></td>
+          </tr>
+
+          <tr data-type="free">
+            <td class="row-title note"><input class="input" value="Tourets"></td>
+            <td class="note"><input class="input" value="600/750"></td>
+            <td class="note"><input class="input" value="Tourets M+1"></td>
+            <td class="note"><input class="input" value="650/700"></td>
+            <td class="note"><input class="input" value="Tourets M+2"></td>
+            <td class="note"></td>
+            <td class="note"></td>
+          </tr>
+
+          <tr data-type="free">
+            <td class="row-title note"><input class="input" value="Prep MdL"></td>
+            <td class="note"><input class="input" value="Reste 17 000"></td>
+            <td class="note"><input class="input" value="Prep MdL M+1"></td>
+            <td class="note"></td>
+            <td class="note"></td>
+            <td class="note"></td>
+            <td class="note"></td>
+          </tr>
+
+        </tbody>
+
+        <tfoot>
+          <tr>
+            <td>Total (calc)</td>
+            <td id="tColis">0</td>
+            <td id="tCapa">0</td>
+            <td id="tRatio">—</td>
+            <td id="tDisp">0</td>
+            <td id="tBes">0</td>
+            <td id="tPct">—</td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <script>
+        (()=>{"use strict";
+          const $=s=>document.querySelector(s);
+          const KEY="iobeya-kpi-v1";
+
+          function fmtPct(x){return (!isFinite(x)) ? "" : (x*100).toFixed(0)+"%";}
+          function colorize(c,v){c.classList.remove("k-ok","k-risk","k-bad");
+            if(!isFinite(v))return;
+            if(v>=1)c.classList.add("k-ok"); else if(v>=0.8)c.classList.add("k-risk"); else c.classList.add("k-bad");
+          }
+
+          function recalc(){
+            let sColis=0,sCapa=0,sDisp=0,sBes=0;
+
+            document.querySelectorAll('tbody tr[data-type="calc"]').forEach(tr=>{
+              const inp=tr.querySelectorAll("input");
+              const colis=parseFloat(inp[1].value);
+              const capa =parseFloat(inp[2].value);
+              const disp =parseFloat(inp[3].value);
+              const bes  =parseFloat(inp[4].value);
+
+              const ratioCell=tr.querySelector('[data-f="ratio"]');
+              const pctCell  =tr.querySelector('[data-f="pct"]');
+
+              const ratio=(capa>0)?(colis/capa):NaN;
+              const pct  =(bes>0)?(disp/bes):NaN;
+
+              ratioCell.textContent=fmtPct(ratio);
+              pctCell.textContent=fmtPct(pct);
+              colorize(pctCell,pct);
+
+              if(isFinite(colis))sColis+=colis;
+              if(isFinite(capa)) sCapa +=capa;
+              if(isFinite(disp)) sDisp +=disp;
+              if(isFinite(bes))  sBes  +=bes;
+            });
+
+            tColis.textContent=sColis.toLocaleString("fr-FR");
+            tCapa.textContent =sCapa.toLocaleString("fr-FR");
+            tDisp.textContent =sDisp.toLocaleString("fr-FR");
+            tBes.textContent  =sBes.toLocaleString("fr-FR");
+            tRatio.textContent=fmtPct(sCapa>0?sColis/sCapa:NaN);
+            tPct.textContent  =fmtPct(sBes>0?sDisp/sBes:NaN);
+
+            save();
+          }
+
+          function save(){
+            try{
+              const rows=[...document.querySelectorAll("tbody tr")].map(tr=>{
+                return {
+                  type:tr.dataset.type,
+                  cells:[...tr.querySelectorAll("td")].map(td=>{
+                    const i=td.querySelector("input");
+                    return i?i.value:td.textContent||"";
+                  })
+                };
+              });
+              localStorage.setItem(KEY,JSON.stringify(rows));
+            }catch(e){}
+          }
+
+          function load(){
+            try{
+              const raw=localStorage.getItem(KEY);
+              if(!raw)return;
+              const rows=JSON.parse(raw);
+              body.innerHTML="";
+              rows.forEach(r=>{
+                const tr=document.createElement("tr");
+                tr.dataset.type=r.type;
+                r.cells.forEach((v,i)=>{
+                  const td=document.createElement("td");
+                  if(i===0)td.className="row-title"+(r.type==="free"?" note":"");
+                  if(r.type==="free" && i>0) td.classList.add("note");
+                  if(r.type==="calc"){
+                    if([0,1,2,4,5].includes(i)){
+                      const inp=document.createElement("input");
+                      inp.className="input";
+                      if(i===0)inp.value=v;
+                      else{inp.type="number"; inp.step=(i>=4?"0.1":"1"); inp.value=v;}
+                      td.appendChild(inp);
+                    } else if(i===3){td.className="readonly"; td.dataset.f="ratio";}
+                    else if(i===6){td.className="readonly"; td.dataset.f="pct";}
+                  }else{
+                    if(i<=4){
+                      const inp=document.createElement("input");
+                      inp.className="input";
+                      inp.value=v;
+                      td.appendChild(inp);
+                    }
+                  }
+                  tr.appendChild(td);
+                });
+                body.appendChild(tr);
+              });
+            }catch(e){}
+          }
+
+          function addCalcLine(label){
+            const tr=document.createElement("tr");
+            tr.dataset.type="calc";
+            tr.innerHTML=`
+              <td class="row-title"><input class="input" value="${label}"></td>
+              <td><input class="input" type="number" step="1"></td>
+              <td><input class="input" type="number" step="1"></td>
+              <td class="readonly" data-f="ratio"></td>
+              <td><input class="input" type="number" step="0.1"></td>
+              <td><input class="input" type="number" step="0.1"></td>
+              <td class="readonly" data-f="pct"></td>`;
+            body.appendChild(tr);
+            recalc();
+          }
+
+          function addFreeLine(){
+            const tr=document.createElement("tr");
+            tr.dataset.type="free";
+            tr.innerHTML=`
+              <td class="row-title note"><input class="input" value="Ligne libre"></td>
+              <td class="note"><input class="input"></td>
+              <td class="note"><input class="input"></td>
+              <td class="note"><input class="input"></td>
+              <td class="note"><input class="input"></td>
+              <td class="note"></td>
+              <td class="note"></td>`;
+            body.appendChild(tr);
+            recalc();
+          }
+
+          function todayLabel(){
+            const d=new Date();
+            return `${("0"+d.getDate()).slice(-2)}/${("0"+(d.getMonth()+1)).slice(-2)}/${d.getFullYear()}`;
+          }
+
+          function exportCSV(){
+            const headers=["Jours","Colis/Cde","Capa Colis/cde","Ratio","MHE Dispo","MHE besoin","%"];
+            const rows=[...document.querySelectorAll("tbody tr")].map(tr=>{
+              return [...tr.children].map(td=>{
+                const i=td.querySelector("input");
+                const v=i?i.value:td.textContent;
+                return (v||"").replace(/"/g,'""');
+              });
+            });
+            const csv=[headers,...rows].map(r=>`"${r.join('","')}"`).join("\r\n");
+            const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+            const url=URL.createObjectURL(blob);
+            const a=document.createElement("a");
+            a.href=url; a.download="kpi_quotidien.csv"; a.click();
+            URL.revokeObjectURL(url);
+          }
+
+          document.addEventListener("input",e=>{
+            if(e.target.classList.contains("input"))recalc();
+          });
+
+          addDay.onclick=()=>addCalcLine(todayLabel());
+          addFree.onclick=()=>addFreeLine();
+          exportCsv.onclick=()=>exportCSV();
+          reset.onclick=()=>{
+            if(confirm("Réinitialiser le tableau ?")){
+              localStorage.removeItem(KEY);
+              location.reload();
+            }
+          };
+
+          load(); recalc();
+        })();
+      </script>
+    </div>
+  </body>
+</html>
